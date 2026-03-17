@@ -1,0 +1,146 @@
+import cv2
+import numpy as np
+import time
+import matplotlib.pyplot as plt
+from skimage.metrics import structural_similarity as ssim
+
+# =========================
+# LOAD IMAGE
+# =========================
+img = cv2.imread('bunga.jpeg')
+
+if img is None:
+    print("ERROR: Gambar tidak ditemukan!")
+    exit()
+
+img_gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+# =========================
+# NOISE FUNCTIONS
+# =========================
+def gaussian_noise(image):
+    noise = np.random.normal(0, 25, image.shape)
+    noisy = image + noise
+    return np.clip(noisy, 0, 255).astype(np.uint8)
+
+def salt_pepper_noise(image):
+    noisy = image.copy()
+    prob = 0.05
+    rnd = np.random.rand(*image.shape)
+    noisy[rnd < prob] = 0
+    noisy[rnd > 1 - prob] = 255
+    return noisy
+
+def speckle_noise(image):
+    noise = np.random.randn(*image.shape)
+    noisy = image + image * noise
+    return np.clip(noisy, 0, 255).astype(np.uint8)
+
+# =========================
+# METRICS
+# =========================
+def mse(original, processed):
+    return np.mean((original - processed) ** 2)
+
+def psnr(original, processed):
+    mse_val = mse(original, processed)
+    return 10 * np.log10(255**2 / mse_val)
+
+def evaluate(original, processed):
+    return {
+        "MSE": mse(original, processed),
+        "PSNR": psnr(original, processed),
+        "SSIM": ssim(original, processed, data_range=255)
+    }
+
+# =========================
+# FILTERS
+# =========================
+def apply_filters(noisy):
+    results = {}
+
+    # Mean Filter
+    start = time.time()
+    mean3 = cv2.blur(noisy, (3,3))
+    results["Mean 3x3"] = (mean3, time.time() - start)
+
+    start = time.time()
+    mean5 = cv2.blur(noisy, (5,5))
+    results["Mean 5x5"] = (mean5, time.time() - start)
+
+    # Gaussian Filter
+    start = time.time()
+    gauss1 = cv2.GaussianBlur(noisy, (5,5), 1)
+    results["Gaussian σ1"] = (gauss1, time.time() - start)
+
+    start = time.time()
+    gauss2 = cv2.GaussianBlur(noisy, (5,5), 2)
+    results["Gaussian σ2"] = (gauss2, time.time() - start)
+
+    # Median Filter
+    start = time.time()
+    med3 = cv2.medianBlur(noisy, 3)
+    results["Median 3x3"] = (med3, time.time() - start)
+
+    start = time.time()
+    med5 = cv2.medianBlur(noisy, 5)
+    results["Median 5x5"] = (med5, time.time() - start)
+
+    # Max Filter
+    kernel = np.ones((3,3), np.uint8)
+    start = time.time()
+    maxf = cv2.dilate(noisy, kernel)
+    results["Max Filter"] = (maxf, time.time() - start)
+
+    return results
+
+# =========================
+# VISUALIZATION FUNCTION
+# =========================
+def show_images(original, noisy, results, title):
+    plt.figure(figsize=(14,7))
+
+    plt.subplot(2,4,1)
+    plt.imshow(original, cmap='gray')
+    plt.title("Original")
+    plt.axis('off')
+
+    plt.subplot(2,4,2)
+    plt.imshow(noisy, cmap='gray')
+    plt.title("Noisy")
+    plt.axis('off')
+
+    i = 3
+    for name, (img_f, _) in results.items():
+        if i > 8:
+            break
+        plt.subplot(2,4,i)
+        plt.imshow(img_f, cmap='gray')
+        plt.title(name)
+        plt.axis('off')
+        i += 1
+
+    plt.suptitle(title)
+    plt.tight_layout()
+    plt.show()
+
+# =========================
+# GENERATE NOISE
+# =========================
+gauss = gaussian_noise(img_gray)
+sp = salt_pepper_noise(img_gray)
+speckle = speckle_noise(img_gray)
+
+# =========================
+# MAIN PROCESS
+# =========================
+for name, noisy in [("Gaussian", gauss), ("SaltPepper", sp), ("Speckle", speckle)]:
+    print(f"\n=== Noise: {name} ===")
+    results = apply_filters(noisy)
+
+    for f_name, (img_f, t) in results.items():
+        metrics = evaluate(img_gray, img_f)
+        print(f"{f_name}: PSNR={metrics['PSNR']:.2f}, SSIM={metrics['SSIM']:.3f}, Time={t:.4f}")
+
+    # Tampilkan gambar
+    show_images(img_gray, noisy, results, f"Hasil Filtering - {name}")

@@ -1,0 +1,110 @@
+import numpy as np
+import cv2
+import matplotlib.pyplot as plt
+
+def nonlinear_filters_demo():
+    """
+    Demonstrasi filter non-linear untuk salt-and-pepper noise
+    """
+    print("\nPRAKTIKUM 5.3: FILTER NON-LINEAR UNTUK SALT-AND-PEPPER NOISE")
+    print("=" * 60)
+    
+    # Create clean image
+    clean_img = np.zeros((200, 200), dtype=np.uint8)
+
+    # Add texture pattern
+    for i in range(0, 200, 20):
+        cv2.line(clean_img, (i, 0), (i, 199), 100, 1)
+        cv2.line(clean_img, (0, i), (199, i), 100, 1)
+
+    cv2.rectangle(clean_img, (50, 50), (150, 150), 200, -1)
+    cv2.circle(clean_img, (100, 100), 40, 150, -1)
+
+    # Function to add salt and pepper noise
+    def add_salt_pepper_noise(image, prob=0.05):
+        noisy = image.copy()
+        rows, cols = image.shape
+
+        num_salt = int(prob * rows * cols / 2)
+        num_pepper = int(prob * rows * cols / 2)
+
+        # Salt
+        salt_x = np.random.randint(0, rows, num_salt)
+        salt_y = np.random.randint(0, cols, num_salt)
+        noisy[salt_x, salt_y] = 255
+
+        # Pepper
+        pepper_x = np.random.randint(0, rows, num_pepper)
+        pepper_y = np.random.randint(0, cols, num_pepper)
+        noisy[pepper_x, pepper_y] = 0
+
+        return noisy
+
+    noisy_img = add_salt_pepper_noise(clean_img, prob=0.05)
+
+    # Filters
+    filters = {
+        'Noisy': lambda x: x,
+        'Mean 3x3': lambda x: cv2.blur(x, (3, 3)),
+        'Gaussian 3x3': lambda x: cv2.GaussianBlur(x, (3, 3), 0),
+        'Median 3x3': lambda x: cv2.medianBlur(x, 3),
+        'Median 5x5': lambda x: cv2.medianBlur(x, 5),
+        'Min 3x3': lambda x: cv2.erode(x, np.ones((3, 3), np.uint8)),
+        'Max 3x3': lambda x: cv2.dilate(x, np.ones((3, 3), np.uint8))
+    }
+
+    results = []
+
+    fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+    axes = axes.ravel()
+
+    for idx, (filter_name, filter_func) in enumerate(filters.items()):
+        filtered_img = filter_func(noisy_img)
+
+        mse = np.mean((clean_img.astype(float) - filtered_img.astype(float)) ** 2)
+        psnr = 10 * np.log10(255**2 / mse) if mse > 0 else float('inf')
+
+        results.append({
+            'filter': filter_name,
+            'mse': mse,
+            'psnr': psnr
+        })
+
+        axes[idx].imshow(filtered_img, cmap='gray')
+        axes[idx].set_title(f'{filter_name}\nPSNR: {psnr:.1f} dB')
+        axes[idx].axis('off')
+
+    plt.tight_layout()
+    plt.show()
+
+    print("\nANALYSIS OF NON-LINEAR FILTERS FOR SALT-AND-PEPPER NOISE")
+    print("-" * 70)
+    print("1. Median filter performs best for salt-and-pepper noise")
+    print("2. Linear filters blur the image and don't remove impulse noise well")
+    print("3. Min filter removes salt noise but darkens the image")
+    print("4. Max filter removes pepper noise but brightens the image")
+
+    # Graph comparison
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+
+    filter_names = [r['filter'] for r in results]
+    psnr_values = [r['psnr'] for r in results]
+    mse_values = [r['mse'] for r in results]
+
+    ax1.bar(filter_names, psnr_values)
+    ax1.set_title("PSNR Comparison")
+    ax1.set_ylabel("PSNR (dB)")
+    ax1.tick_params(axis='x', rotation=45)
+
+    ax2.bar(filter_names, mse_values)
+    ax2.set_title("MSE Comparison")
+    ax2.set_yscale("log")
+    ax2.tick_params(axis='x', rotation=45)
+
+    plt.tight_layout()
+    plt.show()
+
+    return results
+
+
+nonlinear_filter_results = nonlinear_filters_demo()
